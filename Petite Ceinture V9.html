@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Petite Ceinture V9</title>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#dfe8ee;--ink:#1d2a33;--chip:rgba(255,255,255,.82);--chipOn:#1d2a33;--chipOnInk:#fff}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1b242b;--ink:#e8eef2;--chip:rgba(20,28,34,.82);--chipOn:#e8eef2;--chipOnInk:#1b242b}}
+:root[data-theme="dark"]{--bg:#1b242b;--ink:#e8eef2;--chip:rgba(20,28,34,.82);--chipOn:#e8eef2;--chipOnInk:#1b242b}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family:"Helvetica Neue",Arial,sans-serif}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#ui{position:fixed;left:0;right:0;top:env(safe-area-inset-top,0px);padding:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;pointer-events:none}
+#ui h1{font-size:15px;font-weight:600;margin:0 10px 0 0;pointer-events:none}
+button{pointer-events:auto;font:inherit;font-size:13px;border:0;border-radius:18px;padding:7px 14px;background:var(--chip);color:var(--ink);cursor:pointer;backdrop-filter:blur(6px)}
+button.on{background:var(--chipOn);color:var(--chipOnInk)}
+button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+#note{position:fixed;left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom,0px));font-size:12px;opacity:.75;pointer-events:none}
+#card{position:fixed;left:12px;bottom:calc(44px + env(safe-area-inset-bottom,0px));padding:10px 12px;border-radius:12px;background:var(--chip);font-size:12px;line-height:1.5;backdrop-filter:blur(6px)}
+</style>
+</head>
+<body>
+<div id="ui"><h1>Petite Ceinture – V9</h1></div>
+<div id="note">Reconstitution d’après capture SketchUp et programme : cotes à recaler sur le modèle. Glisser pour tourner, molette ou pincement pour zoomer.</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const T=THREE;
+const renderer=new T.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
+renderer.outputEncoding=T.sRGBEncoding;
+document.body.appendChild(renderer.domElement);
+const scene=new T.Scene();
+scene.background=new T.Color(0xcfe0ec);scene.fog=new T.Fog(0xcfe0ec,420,1100);
+const cam=new T.PerspectiveCamera(40,1,.5,1500);
+scene.add(new T.HemisphereLight(0xdbeaff,0x8a8f84,.5));
+const sun=new T.DirectionalLight(0xfff1dc,.95);sun.position.set(-70,120,-80);sun.castShadow=true;
+sun.shadow.mapSize.set(4096,4096);const sc=sun.shadow.camera;sc.left=-130;sc.right=130;sc.top=90;sc.bottom=-90;sc.near=10;sc.far=500;sun.shadow.bias=-.0004;
+scene.add(sun);
+
+function M(c,o){return new T.MeshStandardMaterial(Object.assign({color:c,roughness:.8,metalness:0},o||{}));}
+const mat={conc:M(0xeceae5,{roughness:.9}),stone:M(0xdccfb2,{roughness:.95}),soffit:M(0x8d8574),dark:M(0x252a30,{metalness:.5,roughness:.4}),
+steel:M(0x39414a,{metalness:.6,roughness:.45}),wood:M(0xb98250,{roughness:.7}),wood2:M(0x8f5d32,{roughness:.7}),
+glass:M(0x8fc4de,{transparent:true,opacity:.4,roughness:.05,metalness:.3,side:T.DoubleSide,depthWrite:false}),
+back:M(0x1f2d36,{roughness:.3,metalness:.3}),grass:M(0x6a9646),pave:M(0xb9b8b0),road:M(0x8c908c),roofG:M(0x5d8c40),trunk:M(0x6b4a2f),leaf:M(0x5f8f3f)};
+function box(g,w,h,d,m,x,y,z){const o=new T.Mesh(new T.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=m!==mat.glass;o.receiveShadow=true;g.add(o);return o;}
+function glaze(g,cx,cy,w,h,z,s){box(g,w,h,.05,mat.back,cx,cy,z);box(g,w,h,.05,mat.glass,cx,cy,z+s*.05);
+ const n=Math.max(1,Math.round(w/2.2));for(let i=0;i<=n;i++)box(g,.1,h,.14,mat.dark,cx-w/2+i*w/n,cy,z+s*.06);
+ box(g,w,.1,.14,mat.dark,cx,cy+h/2,z+s*.06);box(g,w,.1,.14,mat.dark,cx,cy-h/2,z+s*.06);}
+
+const world=new T.Group();scene.add(world);
+// paramètres (m) : fond de voie +58 NGF = 0, rue +66 NGF = 8. Côté rue de Coulmiers = z positif (sud)
+const W=21,D=7.4,G=8,BD=10,Y=8,LT=160,H=3.2;
+const ZC=-2.25,RB=5,WL=1.3,ZS=11.5,ZN=-11.5; // axe de la voie, demi-portée, murs 1,30 m, limites d’emprise (23 m)
+const BX=-45,CY=1.8;
+const HL=21,HD=10,XL=-16,XR=50,PX=33,PZ=-1.8,QX=-.4,QZ=4.4,HM=1.5; // P près de Friant (en recul), Q près des halles (au bord de la rue) ; HM = distance poteaux–murs
+mat.gravel=M(0xa8a398,{roughness:1});mat.rail=M(0x55504a,{metalness:.5});mat.concD=M(0xd4d1ca,{roughness:.9});
+mat.iron=M(0x34483f,{metalness:.35,roughness:.6});mat.rivet=M(0x8a998f,{metalness:.5,roughness:.4});
+box(world,900,.2,700,mat.road,0,-.2,0);
+function ext(pts,m){const sh=new T.Shape();pts.forEach((p,i)=>i?sh.lineTo(p[0],p[1]):sh.moveTo(p[0],p[1]));sh.closePath();
+ const mm=m.clone();mm.side=T.DoubleSide;
+ const o=new T.Mesh(new T.ExtrudeGeometry(sh,{depth:600,bevelEnabled:false}),mm);o.rotation.y=-Math.PI/2;o.position.x=300;o.castShadow=o.receiveShadow=true;world.add(o);}
+ext([[11.5,0],[11.5,Y],[300,Y],[300,0]],mat.road);                 // rue de Coulmiers
+ext([[8.15,0],[8.15,Y],[11.5,Y],[11.5,0]],mat.pave);              // zone plate 3,35 m
+ext([[8.15,0],[8.15,Y],[4.05,5],[4.05,0]],mat.grass);             // grand talus 4,10 m (côté Coulmiers)
+ext([[-8.55,0],[-8.55,5],[-11.5,Y],[-11.5,0]],mat.grass);         // petit talus 2,95 m (côté nord)
+ext([[-300,0],[-300,Y],[-11.5,Y],[-11.5,0]],mat.road);
+box(world,600,5,WL,mat.stone,0,2.5,3.4);box(world,600,5,WL,mat.stone,0,2.5,-7.9);
+box(world,LT,.1,2*RB,mat.gravel,0,.05,ZC);
+box(world,300,Y,2*RB,mat.road,LT/2+150,Y/2,ZC);box(world,300,Y,2*RB,mat.road,-LT/2-150,Y/2,ZC);
+{const r=new T.Mesh(new T.BoxGeometry(26.2,.4,2*RB-.6),mat.pave);r.rotation.z=-Math.atan2(Y,25);r.position.set(-LT/2+13,Y/2,ZC);r.receiveShadow=true;world.add(r);}
+[-1,1].forEach(s=>box(world,LT-4,.1,.14,mat.rail,0,.2,ZC+s*.72));
+for(let x=-70;x<LT/2-6;x+=.9)box(world,.25,.1,2.2,mat.trunk,x,.12,ZC);
+box(world,LT,.06,1.2,mat.grass,0,.08,ZC-4.3);
+// ponts : arches métalliques rivetées (style industriel XIXe)
+const rg=new T.SphereGeometry(.055,6,4);
+const web=(()=>{const sh=new T.Shape();sh.moveTo(-RB,CY);sh.absellipse(0,CY,RB,4.8,Math.PI,0,true);sh.absellipse(0,CY,RB,3.8,0,Math.PI,false);sh.closePath();return new T.ExtrudeGeometry(sh,{depth:.25,bevelEnabled:false});})();
+function chord(x,ry,r){const p=[];for(let k=0;k<=28;k++){const a=Math.PI*k/28;p.push(new T.Vector3(x,CY+ry*Math.sin(a),ZC-RB*Math.cos(a)));}
+ const m=new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(p),40,r,6,false),mat.iron);m.castShadow=true;world.add(m);}
+function strut(x,z1,y1,z2,y2,t){const dz=z2-z1,dy=y2-y1,m=new T.Mesh(new T.BoxGeometry(t,Math.hypot(dz,dy),t),mat.iron);m.position.set(x,(y1+y2)/2,(z1+z2)/2);m.rotation.x=Math.atan2(dz,dy);m.castShadow=true;world.add(m);}
+function bridge(cx,len,z1,z2){if(z1===undefined){z1=ZN;z2=ZS;}const n=Math.max(3,Math.round(len/3.4)+1),xs=[];for(let k=0;k<n;k++)xs.push(cx-len/2+.2+k*(len-.4)/(n-1));
+ box(world,len,.25,z2-z1,mat.iron,cx,Y-.13,(z1+z2)/2);
+ for(let z=ZN+.3;z<=ZS;z+=1.4)box(world,len,.3,.12,mat.iron,cx,Y-.4,z);
+ xs.forEach(x=>box(world,.3,.45,ZS-ZN,mat.iron,x,Y-.5,0));
+ [-1,1].forEach(s=>box(world,.35,.9,ZS-ZN,mat.iron,cx+s*(len/2-.18),Y-.55,0));
+ box(world,len,7.8,ZS-4.05,mat.stone,cx,3.9,(ZS+4.05)/2);box(world,len,7.8,-8.55-ZN,mat.stone,cx,3.9,(ZN-8.55)/2);
+ const rv=[];
+ xs.forEach((x,k)=>{const fas=k==0||k==n-1,ry=fas?4.8:3.8,top=Y-.55;
+  chord(x,3.8,fas?.11:.08);
+  if(fas){chord(x,4.8,.11);const m=new T.Mesh(web,mat.iron);m.rotation.y=Math.PI/2;m.position.set(x-.125,0,ZC);m.castShadow=true;world.add(m);
+   for(let k2=0;k2<70;k2++){const a=Math.PI*(k2+.5)/70,z=ZC-RB*Math.cos(a),y=CY+4.3*Math.sin(a);if(y>CY+.3)[-1,1].forEach(sd=>rv.push([x+sd*.14,y,z]));}}
+  let prev=null;
+  for(let dz=-4.4,i=0;dz<=4.41;dz+=2.2,i++){const z=ZC+dz,yu=CY+ry*Math.sqrt(1-(dz/RB)*(dz/RB)),h=top-yu;
+   if(h>.25)box(world,.14,h,.14,mat.iron,x,yu+h/2,z);
+   if(fas&&prev&&h>.25&&prev.h>.25){if(i%2)strut(x,prev.z,prev.yu,z,top,.09);else strut(x,prev.z,top,z,yu,.09);}
+   prev={z,yu,h};}});
+ const im=new T.InstancedMesh(rg,mat.rivet,rv.length),dm=new T.Object3D();rv.forEach((p,i)=>{dm.position.set(p[0],p[1],p[2]);dm.updateMatrix();im.setMatrixAt(i,dm.matrix);});world.add(im);
+ box(world,len,.05,z2-z1,mat.pave,cx,Y+.03,(z1+z2)/2);}
+bridge(BX,BD);
+// portail rue Friant (maçonnerie existante)
+{const xa=ZC-ZN,xb=ZC-ZS,sw=new T.Shape();sw.moveTo(xb,0);sw.lineTo(xa,0);sw.lineTo(xa,Y+.4);sw.lineTo(xb,Y+.4);sw.closePath();
+ const hp=new T.Path();hp.moveTo(-RB,.02);hp.lineTo(-RB,CY);hp.absellipse(0,CY,RB,3.8,Math.PI,0,true);hp.lineTo(RB,.02);hp.closePath();sw.holes.push(hp);
+ const m=new T.Mesh(new T.ExtrudeGeometry(sw,{depth:3,bevelEnabled:false}),mat.stone);m.rotation.y=Math.PI/2;m.position.set(LT/2-3,0,ZC);m.castShadow=m.receiveShadow=true;world.add(m);
+ box(world,1,6,2*RB,mat.back,LT/2+.5,3,ZC);}
+function tree(x,z,s,y){const g=new T.Group();g.position.set(x,y===undefined?Y:y,z);
+ box(g,.3*s,2.4*s,.3*s,mat.trunk,0,1.2*s,0);
+ const f=new T.Mesh(new T.IcosahedronGeometry(1.7*s,1),mat.leaf);f.position.y=3.6*s;f.castShadow=true;g.add(f);world.add(g);}
+for(let x=-78;x<=76;x+=9){if(Math.abs(x-BX)<9)continue;if(x<XL-2||x>XR+2)tree(x,9.8,1);if(x<-41||x>XR+2){tree(x+4,6.1,.7,6.4);tree(x+2,-10.2,.65,6.7);}}
+for(let x=-68;x<=48;x+=13){if(x>-44&&x<56||Math.abs(x-BX)<8)continue;tree(x,ZC-3.6,.8,0);}
+// ===== V9 : dalle découpée, logements à ossature resserrée, passerelle dans la zone commune de l’ERP, brise-soleil =====
+function beam(g,x1,y1,z1,x2,y2,z2,t,m){const dx=x2-x1,dy=y2-y1,dz=z2-z1,L=Math.hypot(dx,dy,dz);if(L<1e-4)return;const o=new T.Mesh(new T.BoxGeometry(t,t,L),m||mat.iron);o.position.set((x1+x2)/2,(y1+y2)/2,(z1+z2)/2);o.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),new T.Vector3(dx/L,dy/L,dz/L));o.castShadow=true;g.add(o);return o;}
+function glassRail(pts,y){for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1],dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz);if(L<.01)continue;const o=box(world,L,1.1,.05,mat.glass,(a[0]+b[0])/2,y+.55,(a[1]+b[1])/2);o.rotation.y=-Math.atan2(dz,dx);}}
+mat.slate=M(0x39414a,{metalness:.25,roughness:.55,side:T.DoubleSide});mat.slate2=M(0x2b3238,{metalness:.3,roughness:.6});
+mat.soil=M(0x5a4632,{roughness:1});mat.frame=M(0xece7dc,{roughness:.7});mat.win=M(0x22343f,{metalness:.4,roughness:.25,side:T.DoubleSide});
+// dalle unique : emprise 23 m, découpe arrondie au nord-ouest face au bâtiment Q (doc 2 et 4), espaces verts
+const DK=.35,HZ=-2.4,HR1=1.6,HR2=1.0,sm=t=>3*t*t-2*t*t*t;
+const hx=z=>z>=-4.6?2.7:z>=-8.4?2.7+6.2*sm((-4.6-z)/3.8):8.9;   // bord est de la découpe
+const inHole=(x,z)=>z<HZ&&x<hx(z);
+const dp=[[XR,11.5],[XL,11.5]];
+for(let k=0;k<=8;k++){const a=Math.PI/2*k/8;dp.push([XL+HR1-HR1*Math.cos(a),HZ+HR1-HR1*Math.sin(a)]);}
+dp.push([2.7-HR2,HZ]);
+for(let k=0;k<=8;k++){const a=Math.PI/2*k/8;dp.push([2.7-HR2+HR2*Math.sin(a),HZ-HR2+HR2*Math.cos(a)]);}
+dp.push([2.7,-4.6]);for(let k=1;k<=16;k++){const z=-4.6-3.8*k/16;dp.push([hx(z),z]);}
+dp.push([8.9,-11.5],[XR,-11.5]);
+const AREA=Math.abs(dp.reduce((s,p,i)=>{const q=dp[(i+1)%dp.length];return s+p[0]*q[1]-q[0]*p[1];},0))/2;
+const deckShape=new T.Shape();dp.forEach((p,i)=>i?deckShape.lineTo(p[0],p[1]):deckShape.moveTo(p[0],p[1]));deckShape.closePath();
+{const dm=mat.pave.clone();dm.side=T.DoubleSide;const m=new T.Mesh(new T.ExtrudeGeometry(deckShape,{depth:DK,bevelEnabled:false,curveSegments:24}),dm);m.rotation.x=Math.PI/2;m.position.y=Y+.02;m.castShadow=m.receiveShadow=true;world.add(m);}
+function band(pts,y,h,t,m){for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1],dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz);if(L<.01)continue;const o=box(world,L+.02,h,t,m,(a[0]+b[0])/2,y+h/2,(a[1]+b[1])/2);o.rotation.y=-Math.atan2(dz,dx);}}
+const holeEdge=dp.slice(10,39);
+glassRail(holeEdge,Y+.02);band(holeEdge,Y-.33,.4,.16,mat.iron);
+glassRail([[XL+.1,-11.35],[hx(-11.4),-11.35]],Y+.02);               // limite nord, ouverte sur la voie
+glassRail([[XL+.12,-.8],[XL+.12,5.1]],Y+.02);glassRail([[XR-.12,-7.4],[XR-.12,2.9]],Y+.02);
+box(world,XR-XL,.5,.3,mat.stone,(XL+XR)/2,Y-.2,11.5);box(world,XR-8.9,.5,.3,mat.stone,(XR+8.9)/2,Y-.2,-11.5);
+box(world,.35,.9,23,mat.iron,XR,Y-.45,0);box(world,.35,.9,11.5-HZ,mat.iron,XL,Y-.45,(11.5+HZ)/2);
+[ZC-4.4,ZC-2.2,ZC,ZC+2.2,ZC+4.4,3.4,-7.9].forEach(z=>{const x0=z<HZ?hx(z):XL;box(world,XR-x0,.3,.2,mat.iron,(x0+XR)/2,Y-.5,z);});
+// arches en treillis sous la dalle, tous les 5,3 m (pas de suspentes là où la dalle est découpée)
+function lattice(x){chord(x,4.8,.09);chord(x,3.8,.07);const n=10,O=[],I=[];
+ for(let i=0;i<=n;i++){const a=Math.PI*i/n;O.push([ZC-RB*Math.cos(a),CY+4.8*Math.sin(a)]);I.push([ZC-RB*Math.cos(a),CY+3.8*Math.sin(a)]);}
+ for(let i=0;i<n;i++){if(i%2==0)strut(x,O[i][0],O[i][1],I[i+1][0],I[i+1][1],.07);else strut(x,I[i][0],I[i][1],O[i+1][0],O[i+1][1],.07);}
+ for(let i=1;i<n;i++)strut(x,O[i][0],O[i][1],I[i][0],I[i][1],.06);
+ for(let dz=-4.4;dz<=4.41;dz+=2.2){const yu=CY+4.8*Math.sqrt(1-(dz/RB)*(dz/RB)),h=Y-.4-yu;if(h>.2&&!inHole(x,ZC+dz))box(world,.14,h,.14,mat.iron,x,yu+h/2,ZC+dz);}
+ box(world,.22,Y-.4-5,.4,mat.iron,x,(5+Y-.4)/2,3.4);if(!inHole(x,-7.9))box(world,.22,Y-.4-5,.4,mat.iron,x,(5+Y-.4)/2,-7.9);
+ box(world,.25,Y-.35-6.43,.25,mat.iron,x,(6.43+Y-.35)/2,6);if(!inHole(x,-10))box(world,.25,Y-.35-6.47,.25,mat.iron,x,(6.47+Y-.35)/2,-10);}
+for(let k=0;k<=12;k++)lattice(XL+1+k*(XR-XL-2)/12);
+// espaces verts (doc 2) : massifs plantés sur la dalle, bande végétale en rive de rue
+function rrect(x0,z0,x1,z1,r){const s=new T.Shape();s.moveTo(x0+r,z0);s.lineTo(x1-r,z0);s.quadraticCurveTo(x1,z0,x1,z0+r);s.lineTo(x1,z1-r);s.quadraticCurveTo(x1,z1,x1-r,z1);s.lineTo(x0+r,z1);s.quadraticCurveTo(x0,z1,x0,z1-r);s.lineTo(x0,z0+r);s.quadraticCurveTo(x0,z0,x0+r,z0);return s;}
+function bed(sh){const top=Y+.42,e=new T.Mesh(new T.ExtrudeGeometry(sh,{depth:.4,bevelEnabled:false,curveSegments:20}),mat.soil);e.rotation.x=Math.PI/2;e.position.y=top;e.castShadow=e.receiveShadow=true;world.add(e);
+ const gm=mat.grass.clone();gm.side=T.DoubleSide;const q=new T.Mesh(new T.ShapeGeometry(sh,20),gm);q.rotation.x=Math.PI/2;q.position.y=top+.01;q.receiveShadow=true;world.add(q);}
+mat.bush=M(0x4c7a37,{roughness:.9});
+function bush(x,z,r,y){const m=new T.Mesh(new T.IcosahedronGeometry(r,1),mat.bush);m.scale.y=.75;m.position.set(x,(y===undefined?Y+.42:y)+r*.5,z);m.castShadow=true;world.add(m);}
+const sx=s=>50-s;                       // s = distance depuis l’extrémité rue Friant de la dalle
+function poly(pts){const sh=new T.Shape();pts.forEach((p,i)=>i?sh.lineTo(sx(p[0]),p[1]):sh.moveTo(sx(p[0]),p[1]));sh.closePath();return sh;}
+{const pts=[[.4,11.2],[5.4,11.2]];for(let k=1;k<=10;k++){const f=Math.PI/2*k/10;pts.push([13.8-8.4*Math.cos(f),11.2-5.9*Math.sin(f)]);}pts.push([5,4.9],[.4,4.5]);bed(poly(pts));}   // coin côté rue Friant, bord concave
+bed(poly([[0,-8],[2.3,-8.8],[4.5,-9.1],[13,-9.2],[13.7,-9.5],[14,-10.1],[14,-11.2],[0,-11.2]]));                                          // bord nord, côté Friant
+bed(rrect(14.7,-11.2,30.8,-9.2,1));                                                                                                       // gélule nord
+bed(rrect(XL+.25,7.9,-12.75,11.2,.7));bed(rrect(XL+.25,-1.8,-12.75,5,.8));                                                                  // bande de rive côté halles (passage de la passerelle entre les deux)
+[[-26,-3.6],[2.8,29.5],[36.5,58]].forEach(([a,b])=>bed(rrect(a,11.75,b,12.85,.5)));                                                         // bande le long de la rue de Coulmiers
+[[47,9.2,.85],[48.6,6.4,.65],[47.5,-10.2,.7],[40,-10.4,.6],[22.5,-10.3,.55],[28,-10.3,.5],[-14.3,9.7,.7],[-14.4,1.5,.6],[-22,12.3,.7],[10,12.3,.7],[22,12.3,.7],[44,12.3,.7],[52,12.3,.7]].forEach(t=>tree(t[0],t[1],t[2],Y+.43));
+[[44.5,6.6,.6],[46.5,5.5,.5],[49,8,.45],[43,9.6,.45],[45,-9.8,.5],[38,-10.3,.45],[33,-10.5,.45],[18,-10.5,.45],[25,-10.3,.45],[31,-10.6,.4],[-14.5,6.4,.4],[-14.5,10.3,.45],[-14.3,-.5,.5],[-14.6,3.8,.4]].forEach(b=>bush(b[0],b[1],b[2]));
+// végétation de la tranchée visible par la découpe (talus nord)
+[[-12,-10.2,.65,6.7],[-5.5,-10.4,.7,6.85],[1,-10.1,.6,6.65],[6,-10.6,.7,7.1]].forEach(t=>tree(t[0],t[1],t[2],t[3]));
+[[-9,-9.4,.7],[-2,-9.3,.8],[3.5,-9.5,.6],[-14,-9.6,.7],[7,-9.2,.6]].forEach(b=>bush(b[0],b[1],b[2],5.95));
+
+// logement : noyau 21 × 10 m, ossature acier à 1,50 m des murs (5 travées), toit en croupe à 18°, lanterneau
+const AEL=5.0,PAh=18*Math.PI/180,TPh=Math.tan(PAh),PA2=35*Math.PI/180;
+function hipRoof(a,b,h,m){const r=a-b,v=[[-a,0,b],[a,0,b],[r,h,0],[-a,0,b],[r,h,0],[-r,h,0],[a,0,-b],[-a,0,-b],[-r,h,0],[a,0,-b],[-r,h,0],[r,h,0],[a,0,b],[a,0,-b],[r,h,0],[-a,0,-b],[-a,0,b],[-r,h,0]],p=[];v.forEach(q=>p.push(q[0],q[1],q[2]));
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.computeVertexNormals();const o=new T.Mesh(g,m);o.castShadow=o.receiveShadow=true;return o;}
+const archSh=new T.Shape();archSh.moveTo(-.2,0);archSh.lineTo(.2,0);archSh.lineTo(.2,.55);archSh.absarc(0,.55,.2,0,Math.PI,false);archSh.lineTo(-.2,0);const archGeo=new T.ShapeGeometry(archSh,8);
+function arch(g,R,x,y,z,rot){const s=new T.Shape();s.moveTo(-R,0);s.absarc(0,0,R,Math.PI,0,true);s.lineTo(R-.24,0);s.absarc(0,0,R-.24,0,Math.PI,false);s.closePath();
+ const m=new T.Mesh(new T.ExtrudeGeometry(s,{depth:.18,bevelEnabled:false,curveSegments:16}),mat.iron);m.position.set(x,y,z);m.rotation.y=rot;m.castShadow=true;g.add(m);}
+function trussRail(g,x1,z1,x2,z2,y){const L=Math.hypot(x2-x1,z2-z1),n=Math.max(1,Math.round(L/1.05));
+ beam(g,x1,y+1,z1,x2,y+1,z2,.07);beam(g,x1,y+.12,z1,x2,y+.12,z2,.07);
+ for(let i=0;i<=n;i++){const f=i/n;beam(g,x1+(x2-x1)*f,y+.12,z1+(z2-z1)*f,x1+(x2-x1)*f,y+1,z1+(z2-z1)*f,.05);}
+ for(let i=0;i<n;i++){const f=i/n,f2=(i+1)/n;beam(g,x1+(x2-x1)*f,y+.12,z1+(z2-z1)*f,x1+(x2-x1)*f2,y+1,z1+(z2-z1)*f2,.04);beam(g,x1+(x2-x1)*f,y+1,z1+(z2-z1)*f,x1+(x2-x1)*f2,y+.12,z1+(z2-z1)*f2,.04);}}
+function win2(g,x,y,z,s,n){const w=n*1.05+.2;box(g,w,1.35,.1,mat.frame,x,y,z+s*.05);for(let i=0;i<n;i++)box(g,.95,1.15,.06,mat.win,x+(i-(n-1)/2)*1.05,y,z+s*.1);}
+function winSide(g,x,y,z,n){const w=n*1.05+.2;box(g,.1,1.35,w,mat.frame,x,y,z);for(let i=0;i<n;i++)box(g,.06,1.15,.95,mat.win,x+.04*Math.sign(x),y,z+(i-(n-1)/2)*1.05);}
+function housing(cx,cz){const g=new T.Group();g.position.set(cx,Y,cz);
+ const w=HL,d=HD,h=2.3,sl=.3,y0=.12,ye=y0+AEL,EX=w/2+HM,EZ=d/2+HM,bay=2*EX/5,bz=2*EZ/3,ys=y0+AEL-.2-bay/2;
+ box(g,w,h,d,mat.concD,0,y0+h/2,0);box(g,w+.3,sl,d+.3,mat.conc,0,y0+h+sl/2,0);box(g,w,h,d,mat.wood,0,y0+h+sl+h/2,0);box(g,w+.3,.6,d+.3,mat.conc,0,y0+2*h+sl+.3,0);
+ const yG=y0+1.2,yU=y0+h+sl+1.2;
+ [-bay,bay].forEach(x=>{win2(g,x,yG,d/2,1,2);win2(g,x,yU,d/2,1,2);});[-8.8,8.8].forEach(x=>{win2(g,x,yG,d/2,1,1);win2(g,x,yU,d/2,1,1);});
+ [-bay,0,bay].forEach(x=>{win2(g,x,yG,-d/2,-1,2);win2(g,x,yU,-d/2,-1,2);});[-8.8,8.8].forEach(x=>{win2(g,x,yG,-d/2,-1,1);win2(g,x,yU,-d/2,-1,1);});
+ [-1,1].forEach(s=>{winSide(g,s*(w/2),yG,0,2);[-3.7,3.7].forEach(z=>winSide(g,s*(w/2),yU,z,1));box(g,.06,2.1,1.5,mat.back,s*(w/2+.02),y0+h+sl+1.05,0);box(g,.07,2.1,1.5,mat.glass,s*(w/2+.06),y0+h+sl+1.05,0);});
+ box(g,1.7,2.1,.1,mat.dark,0,y0+1.05,d/2+.05);box(g,1.7,2.1,.06,mat.back,0,y0+h+sl+1.05,d/2+.03);box(g,1.7,2.1,.07,mat.glass,0,y0+h+sl+1.05,d/2+.06);
+ // ossature acier extérieure, resserrée contre les murs
+ const xs=[0,1,2,3,4,5].map(i=>-EX+i*bay);
+ xs.forEach(x=>[-1,1].forEach(s=>box(g,.24,AEL,.24,mat.iron,x,y0+AEL/2,s*EZ)));
+ [-1,1].forEach(s=>[-EZ+bz,EZ-bz].forEach(z=>box(g,.24,AEL,.24,mat.iron,s*EX,y0+AEL/2,z)));
+ [-1,1].forEach(s=>{box(g,2*EX+.3,.22,.22,mat.iron,0,ye-.11,s*EZ);box(g,.22,.22,2*EZ+.3,mat.iron,s*EX,ye-.11,0);});
+ for(let k=0;k<5;k++){const x=-EX+bay/2+k*bay;arch(g,bay/2,x,ys,-EZ-.09,0);if(k!==2)arch(g,bay/2,x,ys,EZ-.09,0);}
+ [-1,1].forEach(s=>[0,1,2].forEach(k=>arch(g,bz/2,s*EX-.09,ys,-EZ+bz/2+k*bz,Math.PI/2)));
+ // balcons d’extrémité (R+1) à garde-corps en treillis
+ [-1,1].forEach(s=>{box(g,HM,.2,bz,mat.wood2,s*(w/2+HM/2),y0+h+sl-.1,0);trussRail(g,s*EX,-bz/2,s*EX,bz/2,y0+h+sl);trussRail(g,s*w/2,-bz/2,s*EX,-bz/2,y0+h+sl);trussRail(g,s*w/2,bz/2,s*EX,bz/2,y0+h+sl);});
+ // entrée : balcon à barreaux au R+1, fronton en A
+ const fl=y0+h+sl,zf=d/2+HM,hb=bay/2-.02;
+ box(g,bay,.2,HM+.1,mat.wood2,0,fl-.1,d/2+HM/2);
+ for(let i=0;i<=40;i++)box(g,.03,1,.03,mat.iron,-bay/2+i*bay/40,fl+.5,zf-.05);
+ [-1,1].forEach(s=>{for(let k=1;k<=14;k++)box(g,.03,1,.03,mat.iron,s*hb,fl+.5,d/2+k*HM/15);beam(g,s*hb,fl+1,d/2,s*hb,fl+1,zf,.05);});beam(g,-bay/2,fl+1,zf-.05,bay/2,fl+1,zf-.05,.05);
+ beam(g,-bay/2,ye,zf,0,ye+1.9,zf,.12);beam(g,bay/2,ye,zf,0,ye+1.9,zf,.12);beam(g,0,ye,zf,0,ye+1.9,zf,.08);
+ {const gt=new T.Shape();gt.moveTo(-bay/2+.18,0);gt.lineTo(bay/2-.18,0);gt.lineTo(0,1.78);gt.closePath();const gm=new T.Mesh(new T.ShapeGeometry(gt),mat.win.clone());gm.material.transparent=true;gm.material.opacity=.55;gm.position.set(0,ye+.08,zf-.03);g.add(gm);}
+ // toiture en croupe 18°, avancée de 0,6 m
+ const a=EX+.6,b=EZ+.6,hh=b*TPh,rg=ye;
+ const roof=hipRoof(a,b,hh,mat.slate);roof.position.y=rg;g.add(roof);
+ {const half=bay/2+.3,rise=half*Math.tan(PA2),zi=b-rise/TPh,zfr=zf+.5,Lz=zfr-zi,zm=(zfr+zi)/2,sl2=half/Math.cos(PA2);
+  [-1,1].forEach(s=>{const p=box(g,sl2,.14,Lz,mat.slate,s*half/2,ye+rise/2+.07,zm);p.rotation.z=-s*PA2;});box(g,.2,.18,Lz,mat.slate2,0,ye+rise+.05,zm);}
+ // lanterneau sur le faîtage, avec arcature
+ const ry=rg+hh;box(g,10.5,1.9,3.2,mat.wood,0,ry+.35,0);
+ for(let i=0;i<16;i++)[-1,1].forEach(s=>{const m=new T.Mesh(archGeo,mat.win);m.position.set(-4.95+i*.66,ry+.05,s*1.615);g.add(m);});
+ const lr=hipRoof(5.8,2.2,2.2*TPh,mat.slate);lr.position.y=ry+1.3;g.add(lr);
+ world.add(g);}
+housing(PX,PZ);housing(QX,QZ);
+
+// halles : acier, verre et toiture métallique à deux pentes sur le pont B
+mat.zinc=M(0x8d98a2,{metalness:.3,roughness:.45});mat.clad=M(0x3b4249,{metalness:.4,roughness:.6});
+function halles(cx){const g=new T.Group();g.position.set(cx,Y,0);g.rotation.y=Math.PI/2;
+ const L=W,B=BD,H0=5,rise=2.7,R=B/2,sl=Math.hypot(R,rise),ang=Math.atan2(rise,R),yE=H0+.1;
+ for(let i=0;i<=6;i++){const x=-L/2+i*L/6;
+  [-1,1].forEach(s=>{box(g,.4,H0,.4,mat.steel,x,H0/2+.1,s*R);const r=box(g,.22,.32,sl,mat.steel,x,yE+rise/2,s*R/2);r.rotation.x=s*ang;});
+  box(g,.12,.12,B,mat.steel,x,yE+.05,0);}
+ [-1,1].forEach(s=>{
+  const p=box(g,L+.8,.14,sl+.5,mat.zinc,0,yE+rise/2+.26,s*R/2);p.rotation.x=s*ang;
+  for(let k=0;k<=24;k++){const r=box(g,.04,.06,sl+.5,mat.clad,-L/2+k*L/24,yE+rise/2+.36,s*R/2);r.rotation.x=s*ang;}
+  const gl=box(g,L*.62,.1,sl*.26,mat.glass,0,yE+rise*.74+.34,s*R*.37);gl.rotation.x=s*ang;
+  box(g,L,1.0,.3,mat.clad,0,.6,s*R);box(g,L,2.9,.05,mat.back,0,2.55,s*R);box(g,L,2.9,.05,mat.glass,0,2.55,s*(R+.05));
+  for(let i=0;i<=12;i++)box(g,.08,2.9,.14,mat.steel,-L/2+i*L/12,2.55,s*(R+.06));
+  box(g,L,.1,.14,mat.steel,0,1.1,s*(R+.06));box(g,L,.1,.14,mat.steel,0,2.6,s*(R+.06));
+  box(g,L,1.1,.3,mat.clad,0,4.55,s*R);box(g,L+.4,.2,.5,mat.steel,0,5.2,s*(R+.1));});
+ box(g,L+.8,.22,.35,mat.steel,0,yE+rise+.3,0);
+ const gr=new T.Shape();gr.moveTo(-R,0);gr.lineTo(R,0);gr.lineTo(R,4);gr.lineTo(-R,4);gr.closePath();
+ const tp=new T.Shape();tp.moveTo(-R,4);tp.lineTo(R,4);tp.lineTo(R,H0);tp.lineTo(0,H0+rise);tp.lineTo(-R,H0);tp.closePath();
+ [-1,1].forEach(s=>{const m=new T.Mesh(new T.ShapeGeometry(gr),mat.glass);m.rotation.y=Math.PI/2;m.position.set(s*L/2,.1,0);g.add(m);
+  const t=new T.Mesh(new T.ShapeGeometry(tp),mat.clad);t.rotation.y=Math.PI/2;t.position.set(s*L/2,.1,0);t.castShadow=true;g.add(t);
+  for(let j=-4;j<=4;j++)box(g,.12,4,.1,mat.steel,s*L/2,2.1,j*R/4);
+  box(g,.12,.12,B,mat.steel,s*L/2,2.1,0);box(g,.12,.12,B,mat.steel,s*L/2,1.2,0);});
+ box(g,.16,2.7,2.4,mat.dark,-L/2-.05,1.45,0);box(g,1.5,.25,5,mat.steel,-(L/2+.7),3.6,0);box(g,.2,3.6,.2,mat.steel,-(L/2+1.35),1.8,-2.4);box(g,.2,3.6,.2,mat.steel,-(L/2+1.35),1.8,2.4);
+ world.add(g);}
+halles(BX);
+
+// halles : structure brise-soleil (doc 5) — portiques acier tous les 3,5 m, lames horizontales en façade ouest et sur les pentes, auvent à lames serrées sur la zone commune (côté est)
+mat.lame=M(0x3a4a42,{metalness:.35,roughness:.55});
+function brise(cx){const g=new T.Group();g.position.set(cx,Y,0);
+ const R=BD/2,L=W,rise=2.7,ta=rise/R,ang=Math.atan(ta),ca=Math.cos(ang),sa=Math.sin(ang),XW=-R-.35,XE=R+1.85;   // XE : bord de l’auvent = axe des garde-corps de la zone commune
+ const ys=x=>5.43+rise-Math.abs(x)*ta,yr=x=>ys(x)+.55/ca;
+ for(let i=0;i<=6;i++){const z=-L/2+i*L/6;
+  box(g,.14,yr(XW)+.8,.14,mat.lame,XW,(yr(XW)-.8)/2,z);
+  beam(g,XW,yr(XW),z,0,yr(0),z,.12,mat.lame);beam(g,0,yr(0),z,XE,yr(XE),z,.12,mat.lame);
+  [5.8,6.5].forEach(x=>beam(g,x,yr(x),z,x,ys(x),z,.04,mat.lame));}
+ [[10.5,0],[7,-.84],[0,-.1],[-3.5,-.1],[-10.5,-1.02]].forEach(([z,b])=>box(g,.14,yr(XE)-b,.14,mat.lame,XE,(yr(XE)+b)/2,z));   // poteaux est (z, pied)
+ [XW,0,XE].forEach(x=>beam(g,x,yr(x),-L/2-.3,x,yr(x),L/2+.3,.13,mat.lame));
+ [-1,1].forEach(s=>{for(let k=0;k<=10;k++){const x=s*(.25+k*.5*ca);const o=box(g,.03,.5,L+.3,mat.lame,x+s*sa*.25,ys(x)+ca*.25,0);o.rotation.z=-s*ang;}});   // lames sur les pentes
+ for(let k=0;k<=14;k++){const x=5.1+k*.125;const o=box(g,.025,.3,L+.2,mat.lame,x,ys(x),0);o.rotation.z=-ang;}                                                      // auvent de la zone commune
+ for(let k=0;k<=10;k++)box(g,.55,.03,L+.2,mat.lame,XW-.2,.9+k*.42,0);                                                                                              // lames horizontales, façade ouest
+ world.add(g);}
+brise(BX);
+
+// passerelle courbe en treillis : part de la dalle, s’incurve, entre dans la zone commune de l’ERP (1,70 m sous l’auvent) puis rejoint l’escalier vers la voie
+const WP=1.7,XS=BX+6,ZJ=2,ZL=-5.55,sr=(Y-.15)/47;   // axe de la zone commune x=-39, jonction z=2, pied de l’escalier tournant z=-5,55
+const gz=z=>z>8.15?Y:z>4.05?5+(z-4.05)*.7317:z>2.75?5:-1;
+const pc=[];for(let x=XL-.05;x>-34.4;x-=3)pc.push([x,6.5]);
+for(let k=0;k<=9;k++){const a=Math.PI/2*(1+k/9);pc.push([-34.5+4.5*Math.cos(a),2+4.5*Math.sin(a)]);}
+for(let z=1;z>ZL;z-=2)pc.push([XS,z]);pc.push([XS,ZL]);
+const pcurve=new T.CatmullRomCurve3(pc.map(p=>new T.Vector3(p[0],0,p[1])),false,'centripetal');
+const PL=pcurve.getLength(),PN=Math.round(PL/1.4),pp=pcurve.getSpacedPoints(PN),iJ=pp.findIndex(p=>p.z<=ZJ+.2&&p.x<XS+.3),PLa=iJ*PL/PN;   // PLa : partie hors zone commune
+for(let i=0;i<PN;i++){const a=pp[i],b=pp[i+1],dx=b.x-a.x,dz=b.z-a.z,L=Math.hypot(dx,dz),nx=-dz/L,nz=dx/L,mx=(a.x+b.x)/2,mz=(a.z+b.z)/2,ro=-Math.atan2(dz,dx);
+ box(world,L+.05,.14,WP,mat.iron,mx,Y-.07,mz).rotation.y=ro;box(world,L+.05,.03,WP-.25,mat.wood2,mx,Y+.01,mz).rotation.y=ro;
+ [-1,1].forEach(s=>{const ox=nx*s*WP/2,oz=nz*s*WP/2;
+  beam(world,a.x+ox,Y+1.1,a.z+oz,b.x+ox,Y+1.1,b.z+oz,.09);beam(world,a.x+ox,Y-.75,a.z+oz,b.x+ox,Y-.75,b.z+oz,.11);
+  beam(world,a.x+ox,Y-.75,a.z+oz,a.x+ox,Y+1.1,a.z+oz,.07);
+  if(i%2==0)beam(world,a.x+ox,Y-.75,a.z+oz,b.x+ox,Y+1.1,b.z+oz,.06);else beam(world,a.x+ox,Y+1.1,a.z+oz,b.x+ox,Y-.75,b.z+oz,.06);});
+ if(i%2==0)beam(world,a.x-nx*WP/2,Y-.8,a.z-nz*WP/2,a.x+nx*WP/2,Y-.8,a.z+nz*WP/2,.1);
+ const gy=gz(a.z);if(i%3==0&&gy>0&&Y-.8-gy>.3)box(world,.3,Y-.8-gy,.3,mat.iron,a.x,(gy+Y-.8)/2,a.z);}
+// pied de passerelle : tour contreventée sous l’escalier tournant (quart tournant, 5 marches balancées)
+{const lx=XS,lz=ZL-.85,px=XS+.85,pz=ZL;
+ [[-.75,-.75],[.75,-.75],[-.75,.75],[.75,.75]].forEach(([dx,dz])=>box(world,.26,Y-.2,.26,mat.iron,lx+dx,(Y+.1)/2,lz+dz));
+ [.1,2.8,5.5].forEach((y,i)=>{const y2=i<2?y+2.7:Y-.2;[-.75,.75].forEach(o=>{beam(world,lx-.75,y,lz+o,lx+.75,y2,lz+o,.06);beam(world,lx+.75,y,lz+o,lx-.75,y2,lz+o,.06);});
+  beam(world,lx-.75,y,lz-.75,lx-.75,y2,lz+.75,.06);beam(world,lx-.75,y,lz+.75,lx-.75,y2,lz-.75,.06);});
+ for(let k=1;k<=5;k++){const f0=Math.PI/2*(k-1)/5,f1=Math.PI/2*k/5,p=f=>{const t=1.7/Math.max(Math.cos(f),Math.sin(f));return[px-t*Math.cos(f),pz-t*Math.sin(f)];};
+  const sh=new T.Shape(),q0=p(f0),q1=p(f1);sh.moveTo(px,pz);sh.lineTo(q0[0],q0[1]);if(f0<Math.PI/4&&f1>Math.PI/4)sh.lineTo(px-1.7,pz-1.7);sh.lineTo(q1[0],q1[1]);sh.closePath();
+  const m=new T.Mesh(new T.ExtrudeGeometry(sh,{depth:.08,bevelEnabled:false}),mat.iron);m.rotation.x=Math.PI/2;m.position.y=Y-k*sr;m.castShadow=m.receiveShadow=true;world.add(m);}
+ box(world,.14,Y+1-(Y-5*sr),.14,mat.iron,px,(Y+1+Y-5*sr)/2,pz-.1);beam(world,px,Y+1,pz-.1,px,Y+1,pz+.5,.06);}
+// volée droite de 42 marches (≈ 11 m) vers l’est, le long du mur nord
+{const st=.26,x0=XS+.85,z0=ZL-.85,n0=6,n1=47,len=(n1-n0+1)*st;
+ for(let k=n0;k<=n1;k++)box(world,st+.02,.06,1.5,mat.iron,x0+(k-n0+.5)*st,Y-k*sr,z0);
+ [-1,1].forEach(s=>{const z=z0+s*.78;beam(world,x0,Y-(n0-.5)*sr,z,x0+len,Y-(n1+.5)*sr,z,.14);beam(world,x0,Y-(n0-.5)*sr+1,z,x0+len,Y-(n1+.5)*sr+1,z,.06);
+  for(let k=n0;k<=n1;k+=4){const xx=x0+(k-n0+.5)*st,yy=Y-k*sr;beam(world,xx,yy-.05,z,xx,yy+1,z,.05);}
+  for(let k=n0+6;k<=n1;k+=12){const xx=x0+(k-n0+.5)*st,yy=Y-k*sr-.15;box(world,.2,yy-.1,.2,mat.iron,xx,(yy+.1)/2,z);}});
+ box(world,2.2,.08,2.6,mat.pave,x0+len+1.1,.1,z0);}
+
+// contexte bâti (hauteurs des coupes : +81,50 et +86,25 NGF)
+mat.ghost=M(0xf3efe6,{transparent:true,opacity:.14,depthWrite:false,roughness:1});
+const ctx=new T.Group();world.add(ctx);
+box(ctx,170,23.5-Y,12,mat.ghost,0,(23.5+Y)/2,26).castShadow=false;
+box(ctx,170,28.25-Y,12,mat.ghost,0,(28.25+Y)/2,-19.5).castShadow=false;
+
+// légendes
+const labels=[];
+function label(txt,x,y,z){const c=document.createElement('canvas');c.width=512;c.height=88;const q=c.getContext('2d');q.fillStyle='rgba(20,28,34,.7)';q.fillRect(0,0,512,88);q.fillStyle='#fff';q.font='600 38px Helvetica,Arial,sans-serif';q.textAlign='center';q.textBaseline='middle';q.fillText(txt,256,46);
+ const sp=new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(c),depthTest:false,transparent:true}));sp.position.set(x,y,z);sp.renderOrder=9;world.add(sp);labels.push(sp);}
+label('Rue de Coulmiers',-12,Y+3,17);label('Accès logements',PX,Y+11,14);label('Accès logements',QX,Y+11,15);label('Accès halles',BX,Y+9,14);label('Passerelle',-26,Y+3.5,6.5);label('Zone commune ERP',BX+6,Y+9,-2);label('Escalier vers la voie',-32,Y+3,-6.4);label('Découpe sur la voie',-4,Y+3,-8);label('Espaces verts',44,Y+3,8);
+label('Rue Friant',LT/2+6,Y+5,ZC);label('Avenue Jean Moulin',-LT/2-14,Y+5,ZC);
+
+// surfaces construites (repère visuel)
+const zones=new T.Group();zones.visible=false;world.add(zones);
+function zone(cx,y,l,wd,c,z){const m=new T.Mesh(new T.PlaneGeometry(l,wd),new T.MeshBasicMaterial({color:c,transparent:true,opacity:.55,side:T.DoubleSide,depthTest:false}));m.rotation.x=-Math.PI/2;m.position.set(cx,y,z||0);m.renderOrder=5;zones.add(m);}
+[[PX,PZ],[QX,QZ]].forEach(([x,z])=>{zone(x,Y+.4,HL,HD,0xff8a00,z);zone(x,Y+6.2,HL,HD,0xe0245e,z);});
+zone(BX+.7,Y+.4,12,W,0xff8a00);                                                    // halles 10 m + mur 0,30 + zone commune 1,70 = 12 m
+for(let i=0;i<iJ;i++){const a=pp[i],b=pp[i+1],L=Math.hypot(b.x-a.x,b.z-a.z),g=new T.Group();g.position.set((a.x+b.x)/2,Y+.4,(a.z+b.z)/2);g.rotation.y=-Math.atan2(b.z-a.z,b.x-a.x);
+ const m=new T.Mesh(new T.PlaneGeometry(L+.05,WP),new T.MeshBasicMaterial({color:0x3b82f6,transparent:true,opacity:.55,side:T.DoubleSide,depthTest:false}));m.rotation.x=-Math.PI/2;m.renderOrder=5;g.add(m);zones.add(g);}
+{const m=new T.Mesh(new T.ShapeGeometry(deckShape,12),new T.MeshBasicMaterial({color:0x2a9d46,transparent:true,opacity:.28,side:T.DoubleSide,depthTest:false}));m.rotation.x=Math.PI/2;m.position.y=Y+.3;m.renderOrder=4;zones.add(m);}
+const f=n=>n.toLocaleString('fr-FR',{minimumFractionDigits:1,maximumFractionDigits:1});
+const aFl=4*HL*HD,aH=12*W,aP=PLa*WP,tot=aFl+aH+aP,altTot=AREA+2*HL*HD+aH+aP;
+const card=document.createElement('div');card.id='card';card.style.display='none';
+card.innerHTML='<b>Surface construite : '+f(tot)+' m²</b><br>Planchers des 2 logements (RDC + R+1) 4 × '+HL+' × '+HD+' = '+f(aFl)+' m²<br>Halles + zone commune 12 × '+W+' = '+f(aH)+' m²<br>Passerelle hors zone commune '+WP+' m × '+f(PLa)+' m = '+f(aP)+' m²<br>Marge sous le plafond de 1200 m² : '+f(1200-tot)+' m²<br><span style="color:#2a9d46">Grande dalle porteuse (non comptée, découpe déduite) : '+f(AREA)+' m²</span><br>Si on compte dalle + R+1 + halles + passerelle : '+f(altTot)+' m²';
+document.body.appendChild(card);
+// vues
+const views={
+ 'Vue d’ensemble':{t:[0,4,0],th:.65,ph:1.05,r:230},
+ 'Logements':{t:[16,9,1],th:.75,ph:1.15,r:80},
+ 'Façades':{t:[16,8,0],th:1.5708,ph:1.4,r:75},
+ 'Dalle et verdure':{t:[17,8,0],th:1.5708,ph:.5,r:80},
+ 'Découpe nord':{t:[-3,5,-6],th:-1.2,ph:1.1,r:42},
+ 'Passerelle':{t:[-28,6,3],th:1.0,ph:1.1,r:46},
+ 'Halles':{t:[-44,5,0],th:.55,ph:1.15,r:50},
+ 'Escalier':{t:[-33,3.5,-6.4],th:1.2,ph:1.0,r:36},
+ 'Sous la dalle':{t:[14,3,ZC],th:3.1416,ph:1.5,r:40},
+ 'Vue du dessus':{t:[0,4,0],th:1.57,ph:.3,r:170}};
+let cur={t:[0,4,0],th:.65,ph:1.05,r:230},goal=Object.assign({},views['Vue d’ensemble']);goal.t=goal.t.slice();
+const ui=document.getElementById('ui');
+Object.keys(views).forEach((k,i)=>{const b=document.createElement('button');b.textContent=k;if(!i)b.className='on';
+ b.onclick=()=>{goal=Object.assign({},views[k]);goal.t=goal.t.slice();[...ui.querySelectorAll('button')].forEach(x=>x.className='');b.className='on';};ui.appendChild(b);});
+const sb=document.createElement('button');sb.textContent='Surfaces';sb.onclick=()=>{zones.visible=!zones.visible;card.style.display=zones.visible?'block':'none';sb.className=zones.visible?'on':'';};ui.appendChild(sb);
+const cb=document.createElement('button');cb.textContent='Contexte';cb.className='on';cb.onclick=()=>{ctx.visible=!ctx.visible;cb.className=ctx.visible?'on':'';};ui.appendChild(cb);
+const lb=document.createElement('button');lb.textContent='Légendes';lb.className='on';lb.onclick=()=>{const v=!labels[0].visible;labels.forEach(l=>l.visible=v);lb.className=v?'on':'';};ui.appendChild(lb);
+const pts=new Map();let pd=0;const cv=renderer.domElement;
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);if(pts.size==2){const a=[...pts.values()];pd=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]);}});
+cv.addEventListener('pointerup',e=>pts.delete(e.pointerId));
+cv.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;const o=pts.get(e.pointerId);
+ if(pts.size==1){goal.th+=(e.clientX-o[0])*.006;goal.ph=Math.min(1.52,Math.max(.25,goal.ph-(e.clientY-o[1])*.005));pts.set(e.pointerId,[e.clientX,e.clientY]);}
+ else{pts.set(e.pointerId,[e.clientX,e.clientY]);const a=[...pts.values()],d=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]);goal.r=Math.min(400,Math.max(20,goal.r*pd/d));pd=d;}});
+cv.addEventListener('wheel',e=>{e.preventDefault();goal.r=Math.min(400,Math.max(20,goal.r*(1+e.deltaY*.001)));},{passive:false});
+function resize(){renderer.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();}
+addEventListener('resize',resize);resize();
+function frame(){const k=.08;cur.th+=(goal.th-cur.th)*k;cur.ph+=(goal.ph-cur.ph)*k;cur.r+=(goal.r-cur.r)*k;for(let i=0;i<3;i++)cur.t[i]+=(goal.t[i]-cur.t[i])*k;
+ cam.position.set(cur.t[0]+cur.r*Math.sin(cur.ph)*Math.cos(cur.th),cur.t[1]+cur.r*Math.cos(cur.ph),cur.t[2]+cur.r*Math.sin(cur.ph)*Math.sin(cur.th));
+ cam.lookAt(cur.t[0],cur.t[1],cur.t[2]);{const k=Math.max(.7,cur.r*.013);labels.forEach(l=>l.scale.set(5.8*k,k,1));}renderer.render(scene,cam);requestAnimationFrame(frame);}
+frame();
+</script>
+</body>
+</html>
